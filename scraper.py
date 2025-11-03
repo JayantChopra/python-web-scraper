@@ -9,36 +9,44 @@ from bs4 import BeautifulSoup
 import pandas as pd
 import time
 import argparse
-from urllib.parse import urljoin, urlparse
+import ipaddress
 
 
 class WebScraper:
-    def __init__(self, delay=1):
+    def is_safe_url(self, url):
         """
-        Initialize the web scraper.
+        Validate URL to prevent SSRF attacks.
         
         Args:
-            delay (int): Delay between requests in seconds
-        """
-        self.delay = delay
-        self.session = requests.Session()
-        self.session.headers.update({
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-        })
-    
-    def get_page(self, url):
-        """
-        Fetch a web page.
-        
-        Args:
-            url (str): URL to fetch
+            url (str): URL to validate
             
         Returns:
-            BeautifulSoup object or None if error
+            bool: True if safe, False otherwise
         """
+        parsed = urlparse(url)
+        if parsed.scheme not in ['http', 'https']:
+            return False
+        
+        try:
+            ip = ipaddress.ip_address(parsed.hostname)
+            if ip.is_private or ip.is_loopback or ip.is_link_local:
+                return False
+        except ValueError:
+            # It's a hostname, not IP
+            pass
+        
+        allowed_hosts = ['quotes.toscrape.com', 'www.quotes.toscrape.com']
+        if parsed.hostname not in allowed_hosts:
+            return False
+        
+        return True
+    
+        if not self.is_safe_url(url):
+            print(f"Unsafe URL blocked: {url}")
+            return None
         try:
             print(f"Fetching: {url}")
-            response = self.session.get(url, timeout=10)
+            response = self.session.get(url, timeout=10, verify=True)
             response.raise_for_status()
             time.sleep(self.delay)
             return BeautifulSoup(response.content, 'html.parser')
